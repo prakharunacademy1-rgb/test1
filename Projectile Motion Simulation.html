@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Projectile Motion Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for clean look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 4px;
+        }
+        canvas {
+            touch-action: none; /* Prevent scrolling when touching canvas */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen flex flex-col overflow-hidden selection:bg-blue-500 selection:text-white">
+
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center z-10 shadow-md">
+        <h1 class="text-xl font-bold tracking-tight text-white">Projectile Motion <span class="text-blue-400 text-sm font-normal ml-2">Vacuum Model</span></h1>
+        <div class="text-xs text-gray-400 hidden sm:block">Ideal Physics: No Air Resistance</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col lg:flex-row relative">
+        
+        <!-- Controls Sidebar -->
+        <aside class="w-full lg:w-80 bg-gray-800 border-r border-gray-700 p-5 flex flex-col gap-6 overflow-y-auto shadow-lg z-10">
+            
+            <!-- Controls Group -->
+            <div class="space-y-5">
+                <div class="space-y-2">
+                    <label class="flex justify-between text-sm font-medium text-gray-300">
+                        Initial Velocity (v₀)
+                        <span class="text-blue-400 font-mono"><span id="val-velocity">50</span> m/s</span>
+                    </label>
+                    <input type="range" id="input-velocity" min="10" max="150" value="50" step="1" 
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-500 hover:accent-blue-400 transition-colors">
+                </div>
+
+                <div class="space-y-2">
+                    <label class="flex justify-between text-sm font-medium text-gray-300">
+                        Launch Angle (θ)
+                        <span class="text-blue-400 font-mono"><span id="val-angle">45</span>°</span>
+                    </label>
+                    <input type="range" id="input-angle" min="1" max="89" value="45" step="1" 
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-500 hover:accent-blue-400 transition-colors">
+                </div>
+
+                <div class="space-y-2">
+                    <label class="flex justify-between text-sm font-medium text-gray-300">
+                        Gravity (g)
+                        <span class="text-blue-400 font-mono"><span id="val-gravity">9.8</span> m/s²</span>
+                    </label>
+                    <input type="range" id="input-gravity" min="1" max="25" value="9.8" step="0.1" 
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-500 hover:accent-blue-400 transition-colors">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-fire" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-4 rounded font-semibold transition-colors focus:ring-2 focus:ring-blue-400 focus:outline-none shadow-sm">
+                    Fire
+                </button>
+                <button id="btn-reset" class="bg-gray-700 hover:bg-gray-600 text-white py-2 px-4 rounded font-semibold transition-colors focus:ring-2 focus:ring-gray-500 focus:outline-none shadow-sm">
+                    Reset
+                </button>
+            </div>
+
+            <!-- Live Stats -->
+            <div class="bg-gray-900/50 rounded-lg p-4 border border-gray-700 space-y-2">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Instantaneous Data</h3>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Time (t):</span>
+                    <span class="font-mono text-white" id="stat-time">0.00 s</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Height (y):</span>
+                    <span class="font-mono text-white" id="stat-y">0.00 m</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Distance (x):</span>
+                    <span class="font-mono text-white" id="stat-x">0.00 m</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Velocity (v):</span>
+                    <span class="font-mono text-white" id="stat-v">0.00 m/s</span>
+                </div>
+            </div>
+
+            <!-- Theoretical Results -->
+            <div class="bg-gray-900/50 rounded-lg p-4 border border-gray-700 space-y-2">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Theoretical Maxima</h3>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Total Range:</span>
+                    <span class="font-mono text-green-400" id="calc-range">--</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Max Height:</span>
+                    <span class="font-mono text-green-400" id="calc-height">--</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-gray-400">Flight Time:</span>
+                    <span class="font-mono text-green-400" id="calc-time">--</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Simulation Area -->
+        <div class="flex-1 relative bg-gray-900 overflow-hidden cursor-crosshair" id="canvas-container">
+            <!-- Grid Background (CSS generated) -->
+            <div class="absolute inset-0 opacity-10 pointer-events-none" 
+                 style="background-image: linear-gradient(#4b5563 1px, transparent 1px), linear-gradient(90deg, #4b5563 1px, transparent 1px); background-size: 50px 50px;">
+            </div>
+            
+            <canvas id="sim-canvas" class="absolute inset-0 block"></canvas>
+
+            <!-- Overlay Message -->
+            <div id="start-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div class="bg-gray-800/80 backdrop-blur px-6 py-3 rounded-full text-gray-300 text-sm font-medium border border-gray-700 shadow-xl">
+                    Adjust parameters and click "Fire"
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Constants & DOM Elements
+        const canvas = document.getElementById('sim-canvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+        
+        // Inputs
+        const inputVel = document.getElementById('input-velocity');
+        const inputAng = document.getElementById('input-angle');
+        const inputGrav = document.getElementById('input-gravity');
+        const displayVel = document.getElementById('val-velocity');
+        const displayAng = document.getElementById('val-angle');
+        const displayGrav = document.getElementById('val-gravity');
+
+        // Stats
+        const statTime = document.getElementById('stat-time');
+        const statY = document.getElementById('stat-y');
+        const statX = document.getElementById('stat-x');
+        const statV = document.getElementById('stat-v');
+        const calcRange = document.getElementById('calc-range');
+        const calcHeight = document.getElementById('calc-height');
+        const calcTime = document.getElementById('calc-time');
+
+        // Buttons
+        const btnFire = document.getElementById('btn-fire');
+        const btnReset = document.getElementById('btn-reset');
+        const overlay = document.getElementById('start-overlay');
+
+        // State
+        let animationId = null;
+        let isSimulating = false;
+        let startTime = 0;
+        let time = 0;
+        
+        // Physics State
+        let v0 = 50;
+        let theta = 45; // degrees
+        let g = 9.8;
+        let thetaRad = 0;
+        let vox = 0;
+        let voy = 0;
+        
+        // Visualization scaling
+        let scale = 5; // pixels per meter
+        let originX = 50;
+        let originY = 0; // set in resize
+        
+        // Trail buffer
+        let trail = [];
+
+        // --- Core Functions ---
+
+        function resize() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            originY = canvas.height - 50; // 50px padding from bottom
+            drawStatic();
+        }
+
+        function updateInputs() {
+            v0 = parseFloat(inputVel.value);
+            theta = parseFloat(inputAng.value);
+            g = parseFloat(inputGrav.value);
+            
+            displayVel.textContent = v0;
+            displayAng.textContent = theta;
+            displayGrav.textContent = g;
+            
+            thetaRad = theta * (Math.PI / 180);
+            vox = v0 * Math.cos(thetaRad);
+            voy = v0 * Math.sin(thetaRad);
+
+            updateCalculatedStats();
+            
+            // Auto-scale to fit the theoretical trajectory in the view
+            const maxR = (v0 * v0 * Math.sin(2 * thetaRad)) / g;
+            const maxH = (v0 * v0 * Math.sin(thetaRad) * Math.sin(thetaRad)) / (2 * g);
+            
+            // Calculate scale based on standard "padding"
+            // Width: need to fit Range + padding
+            // Height: need to fit Height + padding
+            const widthScale = (canvas.width - 100) / (maxR || 1);
+            const heightScale = (canvas.height - 100) / (maxH || 1);
+            
+            // Pick the smaller scale to ensure it fits both dimensions
+            scale = Math.min(widthScale, heightScale);
+            // Clamp scale to reasonable limits to prevent microscopic or massive rendering
+            scale = Math.max(0.5, Math.min(scale, 10)); 
+
+            if (!isSimulating) {
+                drawStatic();
+            }
+        }
+
+        function updateCalculatedStats() {
+            // R = (v² sin 2θ) / g
+            const range = (Math.pow(v0, 2) * Math.sin(2 * thetaRad)) / g;
+            // H = (v sin θ)² / 2g
+            const height = Math.pow(v0 * Math.sin(thetaRad), 2) / (2 * g);
+            // T = (2 v sin θ) / g
+            const flightTime = (2 * v0 * Math.sin(thetaRad)) / g;
+
+            calcRange.textContent = range.toFixed(2) + " m";
+            calcHeight.textContent = height.toFixed(2) + " m";
+            calcTime.textContent = flightTime.toFixed(2) + " s";
+        }
+
+        // --- Drawing ---
+
+        function drawGround() {
+            ctx.beginPath();
+            ctx.moveTo(0, originY);
+            ctx.lineTo(canvas.width, originY);
+            ctx.strokeStyle = '#6b7280'; // gray-500
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Ground hash marks
+            ctx.beginPath();
+            for (let i = originX; i < canvas.width; i += 50 * scale) { // roughly every 50m
+                ctx.moveTo(i, originY);
+                ctx.lineTo(i, originY + 10);
+                
+                // Text label for distance
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '10px monospace';
+                ctx.textAlign = 'center';
+                const meters = Math.round((i - originX) / scale);
+                if (meters >= 0) ctx.fillText(meters + "m", i, originY + 25);
+            }
+            ctx.stroke();
+        }
+
+        function drawProjectile(x, y) {
+            const canvasX = originX + (x * scale);
+            const canvasY = originY - (y * scale);
+
+            // Draw Trail
+            if (trail.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)'; // blue-500 transparent
+                ctx.lineWidth = 3;
+                // Move to first point
+                ctx.moveTo(originX + trail[0].x * scale, originY - trail[0].y * scale);
+                for (let i = 1; i < trail.length; i++) {
+                    ctx.lineTo(originX + trail[i].x * scale, originY - trail[i].y * scale);
+                }
+                ctx.stroke();
+            }
+
+            // Draw Ball
+            ctx.beginPath();
+            ctx.arc(canvasX, canvasY, 6, 0, Math.PI * 2);
+            ctx.fillStyle = '#3b82f6'; // blue-500
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // Draw Velocity Vector (visual flair)
+            /*
+            const currVy = voy - g * time;
+            const angle = Math.atan2(currVy, vox);
+            const vecLen = 20;
+            ctx.beginPath();
+            ctx.moveTo(canvasX, canvasY);
+            ctx.lineTo(canvasX + Math.cos(angle)*vecLen, canvasY - Math.sin(angle)*vecLen);
+            ctx.strokeStyle = '#ef4444'; // red for vector
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            */
+        }
+
+        function drawStatic() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGround();
+            
+            // Draw ghost cannon
+            ctx.beginPath();
+            ctx.moveTo(originX, originY);
+            const barrelLen = 30;
+            ctx.lineTo(originX + Math.cos(thetaRad) * barrelLen, originY - Math.sin(thetaRad) * barrelLen);
+            ctx.strokeStyle = '#9ca3af';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            
+            // Draw initial ball at 0,0
+            if (!isSimulating && trail.length === 0) {
+                drawProjectile(0, 0);
+            } else if (!isSimulating && trail.length > 0) {
+                // Keep the last state visible after reset/end
+                const last = trail[trail.length - 1];
+                drawProjectile(last.x, last.y);
+            }
+        }
+
+        // --- Simulation Loop ---
+
+        function step(timestamp) {
+            if (!startTime) startTime = timestamp;
+            // Real time difference in seconds. 
+            // We multiply by a speed factor if we want it faster, but 1.0 is physically accurate real-time
+            const progress = (timestamp - startTime) / 1000; 
+            
+            // To allow "Slow Motion" or "Fast Forward", we could multiply progress here.
+            // For now, standard real-time.
+            time = progress;
+
+            // Physics Calc
+            // x = vox * t
+            const x = vox * time;
+            // y = voy * t - 0.5 * g * t^2
+            const y = (voy * time) - (0.5 * g * Math.pow(time, 2));
+
+            // Instant Velocity
+            const vy = voy - (g * time);
+            const v = Math.sqrt(vox*vox + vy*vy);
+
+            if (y < 0) {
+                // Hit ground
+                isSimulating = false;
+                
+                // Snap to ground exact calculation
+                // 0 = voy*t - 0.5*g*t^2 => t = 2*voy/g
+                const flightT = (2 * voy) / g;
+                const finalX = vox * flightT;
+                
+                trail.push({x: finalX, y: 0});
+                
+                // Final Render
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawGround();
+                drawProjectile(finalX, 0);
+                
+                // Update final stats
+                statTime.textContent = flightT.toFixed(2) + " s";
+                statY.textContent = "0.00 m";
+                statX.textContent = finalX.toFixed(2) + " m";
+                statV.textContent = v.toFixed(2) + " m/s"; // Impact velocity magnitude = launch velocity magnitude (ideal)
+                
+                btnFire.textContent = "Fire";
+                btnFire.classList.remove('bg-red-600', 'hover:bg-red-500');
+                btnFire.classList.add('bg-blue-600', 'hover:bg-blue-500');
+                return; 
+            }
+
+            // Update Stats
+            statTime.textContent = time.toFixed(2) + " s";
+            statY.textContent = y.toFixed(2) + " m";
+            statX.textContent = x.toFixed(2) + " m";
+            statV.textContent = v.toFixed(2) + " m/s";
+
+            // Push to trail (limit resolution for performance if needed, but array push is fast)
+            trail.push({x, y});
+
+            // Draw
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGround();
+            drawProjectile(x, y);
+
+            if (isSimulating) {
+                animationId = requestAnimationFrame(step);
+            }
+        }
+
+        function startSimulation() {
+            if (isSimulating) {
+                // Stop/Pause functionality if clicked while running
+                isSimulating = false;
+                cancelAnimationFrame(animationId);
+                btnFire.textContent = "Resume"; 
+                return;
+            }
+
+            // If resuming
+            if (time > 0 && trail.length > 0) {
+                isSimulating = true;
+                // Offset start time so math continues smoothly
+                startTime = performance.now() - (time * 1000);
+                animationId = requestAnimationFrame(step);
+                btnFire.textContent = "Stop";
+                btnFire.classList.replace('bg-blue-600', 'bg-red-600');
+                btnFire.classList.replace('hover:bg-blue-500', 'hover:bg-red-500');
+                return;
+            }
+
+            // Fresh Start
+            reset();
+            isSimulating = true;
+            btnFire.textContent = "Stop";
+            btnFire.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+            btnFire.classList.add('bg-red-600', 'hover:bg-red-500');
+            overlay.style.display = 'none';
+            
+            // Recalculate constants just in case
+            updateInputs();
+            startTime = 0; // Will be set in first frame
+            trail = [];
+            animationId = requestAnimationFrame(step);
+        }
+
+        function reset() {
+            isSimulating = false;
+            cancelAnimationFrame(animationId);
+            time = 0;
+            trail = [];
+            
+            // Reset UI
+            statTime.textContent = "0.00 s";
+            statY.textContent = "0.00 m";
+            statX.textContent = "0.00 m";
+            statV.textContent = "0.00 m/s";
+            
+            btnFire.textContent = "Fire";
+            btnFire.classList.remove('bg-red-600', 'hover:bg-red-500');
+            btnFire.classList.add('bg-blue-600', 'hover:bg-blue-500');
+            
+            drawStatic();
+        }
+
+        // --- Event Listeners ---
+        window.addEventListener('resize', () => {
+            resize();
+            updateInputs();
+        });
+        
+        [inputVel, inputAng, inputGrav].forEach(el => {
+            el.addEventListener('input', () => {
+                updateInputs();
+                // If user changes params while stopped, show the new trajectory prediction or just reset visual
+                if (!isSimulating) {
+                     trail = []; // Clear old trail as it's invalid now
+                     drawStatic();
+                }
+            });
+        });
+
+        btnFire.addEventListener('click', startSimulation);
+        btnReset.addEventListener('click', reset);
+
+        // Init
+        resize();
+        updateInputs();
+
+    </script>
+</body>
+</html>
